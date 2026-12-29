@@ -360,38 +360,76 @@
                 osc.stop(t + dur + 0.01);
             }
             bark() {
-                this.tone(360, 620, 0.07, 'sawtooth', 0.1);
-                this.tone(580, 260, 0.11, 'sawtooth', 0.09, 0.05);
-            }
-            crunch(combo = 1) {
-                const pitch = Math.min(2.0, 1 + (combo - 1) * 0.08);
-                this.tone(320 * pitch, 640 * pitch, 0.07, 'triangle', 0.18);
-                this.tone(520 * pitch, 260 * pitch, 0.08, 'sine', 0.12, 0.04);
+                this.tone(420, 560, 0.09, 'triangle', 0.16, 0);
+                this.tone(540, 380, 0.11, 'triangle', 0.14, 0.08);
             }
             dig() {
-                this.tone(170, 95, 0.11, 'square', 0.07);
-                this.tone(130, 75, 0.13, 'triangle', 0.11, 0.03);
+                this.tone(180, 95, 0.14, 'sawtooth', 0.12, 0);
             }
             popUp() {
-                this.tone(240, 620, 0.14, 'triangle', 0.18);
-            }
-            dash() {
-                this.tone(520, 180, 0.18, 'sawtooth', 0.09);
-            }
-            catHiss() {
-                this.tone(920, 320, 0.2, 'sawtooth', 0.09);
-            }
-            hurt() {
-                this.tone(280, 95, 0.3, 'triangle', 0.22);
-            }
-            treasure() {
-                [523, 659, 784, 1046].forEach((f, i) => this.tone(f, f * 1.03, 0.15, 'sine', 0.16, i * 0.055));
-            }
-            levelUp() {
-                [440, 554, 659, 880].forEach((f, i) => this.tone(f, f, 0.18, 'triangle', 0.15, i * 0.07));
+                this.tone(240, 520, 0.14, 'triangle', 0.16, 0);
             }
             ready() {
-                this.tone(587, 880, 0.11, 'sine', 0.12);
+                this.tone(660, 880, 0.11, 'sine', 0.12, 0);
+            }
+            dash() {
+                this.tone(300, 720, 0.12, 'sine', 0.15, 0);
+            }
+            crunch(combo = 1) {
+                const base = 360 + Math.min(combo, 8) * 45;
+                this.tone(base, base * 1.35, 0.08, 'triangle', 0.15, 0);
+            }
+            treasure() {
+                this.tone(523, 659, 0.1, 'triangle', 0.16, 0);
+                this.tone(659, 784, 0.1, 'triangle', 0.16, 0.08);
+                this.tone(784, 1046, 0.18, 'sine', 0.18, 0.16);
+            }
+            catHiss() {
+                this.tone(900, 480, 0.18, 'sawtooth', 0.08, 0);
+            }
+            hurt() {
+                this.tone(220, 90, 0.25, 'sawtooth', 0.2, 0);
+            }
+            levelUp() {
+                this.tone(440, 554, 0.12, 'triangle', 0.14, 0);
+                this.tone(554, 659, 0.12, 'triangle', 0.14, 0.1);
+                this.tone(659, 880, 0.2, 'triangle', 0.16, 0.2);
+            }
+        }
+        const appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'taksa-game-bbce6';
+        let db = null;
+        let auth = null;
+        let ready = false;
+        let unsubRoom = null;
+
+        function resolveFirebaseConfig() {
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                try {
+                    const parsed = JSON.parse(__firebase_config);
+                    if (parsed && parsed.apiKey) return parsed;
+                } catch {}
+            }
+            return DEFAULT_FIREBASE_CONFIG;
+        }
+
+        async function ensureAuth() {
+            if (ready && auth?.currentUser) return { ok: true };
+            try {
+                const firebaseConfig = resolveFirebaseConfig();
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                mpUserId = auth.currentUser?.uid || crypto.randomUUID();
+                ready = true;
+                return { ok: true };
+            } catch (e) {
+                console.warn('Онлайн-режим недоступен:', e);
+                return { ok: false, error: e?.code || e?.message || 'Ошибка подключения' };
             }
         }
         const sfx = new SoundEngine();
@@ -2206,11 +2244,11 @@
         async function joinRoom(code) {
             code = (code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
             if (!code) return;
-            const ok = await ensureAuth();
-            if (!ok || !auth.currentUser) {
+            const authRes = await ensureAuth();
+            if (!authRes.ok || !auth.currentUser) {
                 document.getElementById('roomStatusBox').classList.remove('hidden');
                 document.getElementById('roomStatusText').textContent = 'Нужен онлайн-сервер';
-                document.getElementById('roomPartnerText').textContent = 'Не удалось подключиться к Firebase. Проверьте интернет и настройки Anonymous Auth.';
+                document.getElementById('roomPartnerText').textContent = `Firebase: ${authRes.error}. Проверьте Anonymous Auth и Firestore.`;
                 return;
             }
             if (unsubRoom) { unsubRoom(); unsubRoom = null; }
