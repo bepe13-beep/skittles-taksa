@@ -451,6 +451,9 @@
         let mpPeerSegments = [];
         let mpUserId = null;
         let mpSyncAccum = 0;
+        let mpReviveRequested = false;
+        let mpBossDefeatCount = 0;
+        let mpLastPeerBossKills = 0;
 
         let decor = [];
         let foods = [];
@@ -742,7 +745,67 @@
                 showBanner('🎉 Котобосс повержен! Награда: золотые сосиски!');
                 boss = null;
                 bossYarn = [];
+                mpBossDefeatCount++;
+                if (mpRoom && window.__mpPushState) window.__mpPushState();
             }
+        }
+
+        function reviveFromPartnerBoss() {
+            if (state !== 'OVER' || !dog) return;
+            hearts = Math.max(2, maxHearts - 1);
+            combo = 1;
+            comboTimer = 0;
+            dog.invulnTimer = 2.5;
+            dog.shield = true;
+            dog.isBurrowing = false;
+            dog.underground = false;
+            dog.burrowTimer = 0;
+            dog.x = clamp(mpPeer?.x ?? (WORLD_W / 2), 70, WORLD_W - 70);
+            dog.y = clamp(mpPeer?.y ?? (WORLD_H / 2), 70, WORLD_H - 70);
+            segments = [];
+            for (let i = 0; i < dog.targetLen; i++) {
+                segments.push({ x: dog.x - i * 11, y: dog.y });
+            }
+            state = 'PLAY';
+            mpReviveRequested = false;
+            gameOverModal.classList.add('hidden');
+            pauseModal.classList.add('hidden');
+            hud.classList.remove('hidden');
+            touchControls.classList.remove('hidden');
+            sfx.treasure();
+            sfx.bark();
+            spawnParticles(dog.x, dog.y, '#74c69d', 24, 210);
+            showBanner('🐾 Друг победил босса — вы возродились!');
+            updateHUD();
+            if (window.__mpPushState) window.__mpPushState();
+        }
+
+        function endGame(reason) {
+            state = 'OVER';
+            mpReviveRequested = !!mpRoom;
+            sfx.hurt();
+            let isNew = false;
+            if (score > saveData.bestScore) {
+                saveData.bestScore = score;
+                isNew = true;
+            }
+            saveData.totalBones += treasuresFound;
+            persistSave();
+
+            document.getElementById('gameOverMsg').textContent = mpRoom
+                ? `${reason} Ждите — если друг победит босса, вы возродитесь!`
+                : reason;
+            document.getElementById('statScore').textContent = score;
+            document.getElementById('statBest').textContent = saveData.bestScore;
+            document.getElementById('statLen').textContent = maxLen;
+            document.getElementById('statCombo').textContent = 'x' + maxCombo;
+            document.getElementById('statTreasures').textContent = treasuresFound;
+            document.getElementById('newRecordTag').classList.toggle('hidden', !isNew);
+
+            gameOverModal.classList.remove('hidden');
+            touchControls.classList.add('hidden');
+            if (mpRoom && window.__mpPushState) window.__mpPushState();
+        }
         }
 
         function endGame(reason) {
@@ -1583,6 +1646,10 @@
                     if (mpSyncAccum >= 0.08) { mpSyncAccum = 0; window.__mpPushState(); }
                 }
                 drawWorld();
+            } else if (state === 'OVER' && mpRoom && window.__mpPushState) {
+                mpSyncAccum += dt;
+                if (mpSyncAccum >= 0.25) { mpSyncAccum = 0; window.__mpPushState(); }
+                drawWorld();
             } else if (state === 'MENU') {
                 time += dt;
                 drawWorld();
@@ -1766,7 +1833,16 @@
                 });
                 if (foundPeer) {
                     mpPeer = { ...foundPeer, active: true };
-                    document.getElementById('roomPartnerText').textContent = '✅ Вторая такса в парке! Жмите «Вперёд в парк!»';
+                    const peerKills = Number(foundPeer.bossKills || 0);
+                    if (peerKills > mpLastPeerBossKills) {
+                        mpLastPeerBossKills = peerKills;
+                        if (state === 'OVER' && mpReviveRequested) {
+                            reviveFromPartnerBoss();
+                        }
+                    }
+                    document.getElementById('roomPartnerText').textContent = foundPeer.dead
+                        ? '💀 Вторая такса ждёт возрождения — победите босса!'
+                        : '✅ Вторая такса в парке! Жмите «Вперёд в парк!»';
                 } else {
                     mpPeer = null;
                     document.getElementById('roomPartnerText').textContent = 'Ждём вторую таксу по ссылке…';
@@ -1787,6 +1863,8 @@
                     angle: Number(dog.angle.toFixed(2)),
                     len: dog.targetLen,
                     burrow: !!dog.isBurrowing,
+                    dead: state === 'OVER',
+                    bossKills: mpBossDefeatCount,
                     coat: saveData.coat,
                     hat: saveData.hat,
                     score,
