@@ -2146,7 +2146,17 @@
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const DEFAULT_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyCP_AAv21DPWUBnmECAqueMYQQGrgFKjok",
+            authDomain: "taksa-game-bbce6.firebaseapp.com",
+            projectId: "taksa-game-bbce6",
+            storageBucket: "taksa-game-bbce6.firebasestorage.app",
+            messagingSenderId: "831025268022",
+            appId: "1:831025268022:web:c3a5972108e26b70c5df97",
+            measurementId: "G-HK7P5LKYPF"
+        };
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'taksa-game-bbce6';
         let db = null;
         let auth = null;
         let ready = false;
@@ -2155,8 +2165,9 @@
         async function ensureAuth() {
             if (ready && auth?.currentUser) return true;
             try {
-                if (typeof __firebase_config === 'undefined') return false;
-                const firebaseConfig = JSON.parse(__firebase_config);
+                const firebaseConfig = typeof __firebase_config !== 'undefined'
+                    ? JSON.parse(__firebase_config)
+                    : DEFAULT_FIREBASE_CONFIG;
                 const app = initializeApp(firebaseConfig);
                 db = getFirestore(app);
                 auth = getAuth(app);
@@ -2199,7 +2210,7 @@
             if (!ok || !auth.currentUser) {
                 document.getElementById('roomStatusBox').classList.remove('hidden');
                 document.getElementById('roomStatusText').textContent = 'Нужен онлайн-сервер';
-                document.getElementById('roomPartnerText').textContent = 'В локальном файле доступен одиночный режим. Нажмите «Вперёд в парк!».';
+                document.getElementById('roomPartnerText').textContent = 'Не удалось подключиться к Firebase. Проверьте интернет и настройки Anonymous Auth.';
                 return;
             }
             if (unsubRoom) { unsubRoom(); unsubRoom = null; }
