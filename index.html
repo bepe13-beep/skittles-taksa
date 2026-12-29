@@ -415,7 +415,9 @@
         async function ensureAuth() {
             if (ready && auth?.currentUser) return { ok: true };
             try {
-                const firebaseConfig = resolveFirebaseConfig();
+                const firebaseConfig = typeof __firebase_config !== 'undefined' && __firebase_config
+                    ? JSON.parse(__firebase_config)
+                    : DEFAULT_FIREBASE_CONFIG;
                 const app = initializeApp(firebaseConfig);
                 db = getFirestore(app);
                 auth = getAuth(app);
